@@ -153,6 +153,9 @@ textarea{min-height:150px;resize:vertical;line-height:1.75;direction:ltr;text-al
 .code{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
 .row2{display:flex;gap:10px}
 .row2>*{flex:1}
+.micbtn{width:88px;height:88px;border-radius:50%;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#eef1ff;font-size:34px;cursor:pointer}
+.micbtn.on{border-color:#35d6f5;background:rgba(53,214,245,.18);animation:pulse 1s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(53,214,245,.55)}70%{box-shadow:0 0 0 18px rgba(53,214,245,0)}100%{box-shadow:0 0 0 0 rgba(53,214,245,0)}}
 .qgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .qcell{padding:0;border:1px solid rgba(255,255,255,.12);border-radius:14px;overflow:hidden;background:rgba(255,255,255,.04);cursor:pointer}
 .qcell img{display:block;width:100%;height:130px;object-fit:cover}
@@ -864,7 +867,7 @@ function unitWords(u){ return DB.words.filter(function(w){ return w.u===u; }); }
 function unitStats(u){ var ws=unitWords(u), seen=0; ws.forEach(function(w){ if(w.seen>0) seen++; });
   return {n:ws.length,seen:seen,p:ws.length?Math.round(seen*100/ws.length):0}; }
 function creditHTML(){
-  return '<div class="credit"><div class="ce">Designed &amp; Developed by Omar Ahmed</div><div class="ca">تصميم وتطوير عمر أحمد</div></div>';
+  return '<div class="credit"><div class="ce">Designed &amp; Developed by Mora</div><div class="ca">تصميم وتطوير مورا</div></div>';
 }
 function profile(){ return (DB.settings&&DB.settings.profile)||null; }
 function profileOK(){ var p=profile(); return !!(p&&p.email); }
@@ -1921,6 +1924,9 @@ function renderWords(){
     list=list.filter(function(w){ return w.en.toLowerCase().indexOf(q)>-1 || w.ar.indexOf(wSearch)>-1; }); }
   var h='<h1>كلماتك <span class="muted small">('+DB.words.length+')</span></h1>';
   h+='<div class="card" style="padding:12px"><input type="text" id="wq" placeholder="دوّر على كلمة..." value="'+esc(wSearch)+'"></div>';
+  h+='<div class="card"><h2>🎧 اسمع واكتب المعنى</h2>'+
+     '<p class="muted small" style="margin:0 0 10px">الموقع ينطق الكلمة بالإنجليزي وانت تنطق معناها بالعربي — وبالعكس كمان: ينطق المعنى بالعربي وانت تنطق الكلمة. لو مش مطابق بيقولك المعنى الصح.</p>'+
+     '<button class="btn primary" id="lwStart" style="width:100%">ابدأ التمرين (٨ كلمات)</button></div>';
   h+='<div class="card" style="padding:6px 16px">';
   if(!list.length) h+='<p class="muted" style="padding:12px 0">مفيش نتايج.</p>';
   list.forEach(function(w){
@@ -3119,6 +3125,7 @@ function renderTransTab(){
   h+='<p class="muted small" style="text-align:center">النقطة الصفرا = محتاجة مراجعة · الخضرا = عدت</p>';
   app.innerHTML=h;
   document.getElementById('tstart').onclick=function(){ startTrans(); };
+  var lwb=document.getElementById('lwStart'); if(lwb) lwb.onclick=function(){ startListenWrite(8); };
 }
 function startTrans(){
   ensureDay();
@@ -3445,7 +3452,8 @@ function startStudy(u,list){
   else if(!u && IMGSRC && IMGSRC.words && IMGSRC.words.length){ wl=IMGSRC.words.slice(); imgMode=true; }
   if(wl && wl.length){
     ST={u:0, words:wl, img:[], stage:0, i:0, chunk:0, ok:0, bad:0, order:shuffle(wl.slice()), imgMode:imgMode,
-        desc:shuffle(wl.filter(function(w){ return (w.emoji||'').trim()||(w.img||'').trim(); })).slice(0,6)};
+        desc:shuffle(wl.filter(function(w){ return (w.emoji||'').trim()||(w.img||'').trim(); })).slice(0,6),
+        lw:shuffle(wl.filter(function(w){ return w.ar; })).slice(0,5)};
     var elx=document.getElementById('sess');
     if(!elx){ elx=document.createElement('div'); elx.id='sess'; document.body.appendChild(elx); }
     document.body.style.overflow='hidden';
@@ -3464,7 +3472,8 @@ function startStudy(u,list){
       .slice(0,6-img.length).forEach(function(w){ img.push(w); });
   }
   ST={u:u||0, words:ws, img:img, stage:0, i:0, chunk:0, ok:0, bad:0, order:shuffle(ws.slice()),
-      desc:shuffle(ws.filter(function(w){ return (w.emoji||'').trim()||(w.img||'').trim(); })).slice(0,6)};
+      desc:shuffle(ws.filter(function(w){ return (w.emoji||'').trim()||(w.img||'').trim(); })).slice(0,6),
+      lw:shuffle(ws.filter(function(w){ return w.ar; })).slice(0,5)};
   var el=document.getElementById('sess');
   if(!el){ el=document.createElement('div'); el.id='sess'; document.body.appendChild(el); }
   document.body.style.overflow='hidden';
@@ -3473,6 +3482,7 @@ function startStudy(u,list){
 function studyStages(){
   var base=(ST.img.length<4)?['cards','matchar','cards','done']:['cards','matchar','cards','imgq','matchimg','done'];
   if(ST.desc && ST.desc.length) base.splice(base.length-1,0,'describe');
+  if(ST.lw && ST.lw.length) base.splice(base.length-1,0,'listenwrite');
   return base;
 }
 function studyNext(){
@@ -3502,10 +3512,19 @@ function renderStudy(){
   var p=Math.round(ST.stage*100/st.length);
   if(k==='cards') return studyCards(p);
   if(k==='describe') return studyDescribe(p);
+  if(k==='listenwrite') return studyListenWrite(p);
   if(k==='matchar') return studyMatch(p,'ar');
   if(k==='matchimg') return studyMatch(p,'img');
   if(k==='imgq') return studyImgQ(p);
   return studyDone();
+}
+function studyListenWrite(p){
+  var w=ST.lw[ST.i];
+  if(!w){ studyNext(); return; }
+  var r=lwItem(w, (ST.i%2?'ar2en':'en2ar'));
+  var body='<div class="muted small" style="text-align:center;margin-bottom:8px">سمع '+(ST.i+1)+' من '+ST.lw.length+'</div>'+r.html;
+  studyShell(p,body,'<div id="fb" style="min-height:22px"></div>');
+  r.wire();
 }
 function studyDescribe(p){
   var w=ST.desc[ST.i];
@@ -4021,6 +4040,193 @@ function describeCheck(sent,w){
   if(!suggest) suggest='This picture shows '+w.en+'.';
   return {pass:pass, checks:checks, suggest:suggest};
 }
+/* ============ اسمع وانطق (اتجاهين) ============ */
+function arNorm(s){
+  var t=String(s||'');
+  t=t.replace(/[\u064B-\u0652\u0670\u0640]/g,'');
+  t=t.replace(/[إأآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي');
+  t=t.replace(/[^\u0621-\u064Aa-zA-Z0-9\s\/،,]/g,' ');
+  t=t.replace(/\s+/g,' ').trim();
+  t=t.replace(/^ال/,'');
+  return t;
+}
+function arParts(s){
+  return String(s||'').split(/[\/،,]/).map(function(x){ return arNorm(x); }).filter(function(x){ return x.length>0; });
+}
+function levDist(a,b){
+  a=String(a||''); b=String(b||'');
+  var m=a.length, n=b.length;
+  if(!m) return n; if(!n) return m;
+  var prev=new Array(n+1), cur=new Array(n+1), i, j;
+  for(j=0;j<=n;j++) prev[j]=j;
+  for(i=1;i<=m;i++){
+    cur[0]=i;
+    for(j=1;j<=n;j++){
+      var cost=(a.charAt(i-1)===b.charAt(j-1))?0:1;
+      cur[j]=Math.min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost);
+    }
+    for(j=0;j<=n;j++) prev[j]=cur[j];
+  }
+  return prev[n];
+}
+function arCheck(user,w){
+  var u=arNorm(user);
+  if(!u) return {ok:false, close:false, why:'empty'};
+  var parts=arParts(w&&w.ar), i;
+  for(i=0;i<parts.length;i++){ if(parts[i]===u) return {ok:true, close:false}; }
+  for(i=0;i<parts.length;i++){
+    var d=levDist(u,parts[i]);
+    if(d<=2 && Math.abs(parts[i].length-u.length)<=2) return {ok:false, close:true, d:d};
+    if(u.length>=3 && parts[i].indexOf(u)>-1) return {ok:false, close:true, part:true};
+  }
+  return {ok:false, close:false};
+}
+function enCheck(user,w){
+  var u=String(user||'').toLowerCase().replace(/[^a-z' ]/g,' ').replace(/\s+/g,' ').trim();
+  var target=String(w&&w.en||'').toLowerCase().replace(/\s+/g,' ').trim();
+  if(!u||!target) return {ok:false, close:false};
+  if(u===target) return {ok:true};
+  var d=levDist(u,target);
+  if(d<=1) return {ok:false, close:true, d:d};
+  if(target.length>=4 && (u.indexOf(target)>-1 || target.indexOf(u)>-1)) return {ok:false, close:true};
+  return {ok:false, close:false};
+}
+function speakLang(text,lang){
+  try{
+    if(!window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(String(text||''));
+    u.lang=lang||'en-US';
+    u.rate=(lang==='ar-EG'?0.85:0.9); u.pitch=1;
+    var vs=window.speechSynthesis.getVoices?window.speechSynthesis.getVoices():[];
+    for(var i=0;i<vs.length;i++){
+      if(vs[i].lang && vs[i].lang.toLowerCase().indexOf(lang.slice(0,2).toLowerCase())===0){ u.voice=vs[i]; break; }
+    }
+    window.speechSynthesis.speak(u);
+  }catch(e){}
+}
+function lwItem(w,dir){
+  dir=dir||'en2ar';
+  var askEn=(dir==='en2ar');
+  var prompt=askEn?'اسمع الكلمة وانطق معناها بالعربي':'اسمع المعنى وانطق الكلمة بالإنجليزي';
+  var spoken=askEn?w.en:w.ar;
+  var speakLangCode=askEn?'en-US':'ar-EG';
+  var recLang=askEn?'ar-EG':'en-US';
+  var pic=(w.emoji||'').trim()?'<div style="font-size:32px;text-align:center;margin-bottom:2px">'+esc(w.emoji)+'</div>':'';
+  var h='<div class="q" style="text-align:center">'+prompt+'</div>'+pic+
+    '<div style="text-align:center;margin:12px 0 4px"><button class="btn" id="lwSay" style="padding:16px 30px;border-radius:20px"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M4 9.6h3.2L12 5.4v13.2L7.2 14.4H4z"/><path d="M15.6 8.8a4.4 4.4 0 0 1 0 6.4"/><path d="M18.2 6.2a8 8 0 0 1 0 11.6"/></svg></button></div>'+
+    '<p class="muted small" style="text-align:center;margin:0 0 12px">دوس على الزرار تسمع، وبعدين دوس على المايك وانطق.</p>'+
+    '<div style="text-align:center"><button class="micbtn" id="lwMic"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><rect x="9" y="3.2" width="6" height="11" rx="3"/><path d="M5.6 11.4a6.4 6.4 0 0 0 12.8 0"/><path d="M12 17.8V21"/><path d="M8.6 21h6.8"/></svg></button></div>'+
+    '<p class="heard" id="lwHeard" style="text-align:center;margin-top:10px">دوس على المايك واتكلم</p>'+
+    '<div class="row2" style="margin-top:10px"><button class="btn" id="lwAgain"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M4 9.6h3.2L12 5.4v13.2L7.2 14.4H4z"/><path d="M15.6 8.8a4.4 4.4 0 0 1 0 6.4"/><path d="M18.2 6.2a8 8 0 0 1 0 11.6"/></svg> اسمع تاني</button><button class="btn" id="lwRetry" disabled>جرّب تاني</button></div>'+
+    '<div id="lwFallback"></div>';
+  return {html:h, wire:function(){
+    var done=false, scored=false;
+    var heard=document.getElementById('lwHeard');
+    var mic=document.getElementById('lwMic');
+    var say=function(){ speakLang(spoken, speakLangCode); };
+    say();
+    document.getElementById('lwSay').onclick=say;
+    document.getElementById('lwAgain').onclick=say;
+    var finish=function(text){
+      mic.classList.remove('on');
+      var r=askEn?arCheck(text,w):enCheck(text,w);
+      var ok=r.ok;
+      DB.stats.answers++;
+      if(S){ S.total++; if(ok) S.correct++; else S.wrong++; }
+      if(ok){ DB.stats.correct++; DB.stats.xp+=10; if(S&&S.exam){ S.pts=(S.pts||0)+1; DB.stats.points=(DB.stats.points||0)+1; } }
+      w.seen++;
+      if(ok){ w.ok++; w.box=Math.min(6,(w.box||0)+1); w.due=addDays(IV[w.box]); }
+      else { w.bad++; w.box=Math.max(0,(w.box||0)-1); w.due=todayStr(); }
+      save(); updateHeader();
+      scored=true; done=true;
+      var head=ok?'صح ✅ +10 نقاط':(r.close?'قريب — بس مش مطابق':'غلط ❌');
+      var fb=document.getElementById('fb');
+      fb.innerHTML='<div class="fb '+(ok?'ok':'no')+'"><b>'+head+'</b>'+
+        '<div style="margin-top:8px;font-size:14px;line-height:1.95;text-align:right">'+
+        '<div>الكلمة: <b class="en">'+esc(w.en)+'</b></div>'+
+        '<div>المعنى: <b>'+esc(w.ar)+'</b></div>'+
+        '<div class="muted small">سمعت: '+esc(text||'—')+'</div>'+
+        (r.close?'<div class="muted small">قريب أوي — يمكن حرف ناقص أو زيادة.</div>':'')+
+        '</div></div>'+
+        '<div class="row2" style="margin-top:10px"><button class="btn" id="lwAgain2"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M4 9.6h3.2L12 5.4v13.2L7.2 14.4H4z"/><path d="M15.6 8.8a4.4 4.4 0 0 1 0 6.4"/><path d="M18.2 6.2a8 8 0 0 1 0 11.6"/></svg> اسمع تاني</button><button class="btn primary" id="lwNext">كمّل</button></div>';
+      document.getElementById('lwAgain2').onclick=say;
+      document.getElementById('lwNext').onclick=function(){
+        if(S){ S.i++; renderSession(); }
+        else if(ST){ ST.i++; renderStudy(); }
+      };
+      var rt=document.getElementById('lwRetry');
+      if(rt) rt.disabled=true;
+    };
+    var listen=function(){
+      if(done) return;
+      if(!SR){ fallback(); return; }
+      if(mic.classList.contains('on')) return;
+      mic.classList.add('on');
+      heard.textContent='بسمعك…';
+      var rec=new SR();
+      rec.lang=recLang; rec.interimResults=false; rec.maxAlternatives=5;
+      var safety=setTimeout(function(){ try{ rec.stop(); }catch(e){} },9000);
+      rec.onresult=function(e){
+        var best='', bestScore=-1;
+        var alt=e.results[0];
+        for(var i=0;i<alt.length;i++){
+          var cand=alt[i].transcript||'';
+          var sc=(askEn?arCheck(cand,w).ok:enCheck(cand,w).ok)?100:similar(cand,askEn?w.ar:w.en)*100;
+          if(sc>bestScore){ bestScore=sc; best=cand; }
+        }
+        clearTimeout(safety);
+        heard.innerHTML='سمعت: <b>'+esc(best)+'</b>';
+        finish(best);
+      };
+      rec.onerror=function(ev){
+        clearTimeout(safety);
+        mic.classList.remove('on');
+        heard.textContent=(ev&&ev.error==='not-allowed')?'لازم تسمح للمايك من إعدادات المتصفح':'مسمعتش حاجة — دوس تاني';
+      };
+      rec.onend=function(){ clearTimeout(safety); mic.classList.remove('on'); };
+      try{ rec.start(); }catch(e){ mic.classList.remove('on'); fallback(); }
+    };
+    var fallback=function(){
+      var box=document.getElementById('lwFallback');
+      if(box && box.getAttribute('data-on')==='1') return;
+      if(box) box.setAttribute('data-on','1');
+      if(box) box.innerHTML='<div class="card" style="margin-top:12px"><b>المتصفح ده مش بيدعم النطق</b>'+
+        '<p class="muted small" style="margin:6px 0 8px">اكتب الإجابة هنا بدل ما تنطقها.</p>'+
+        '<input id="lwType" placeholder="'+(askEn?'اكتب المعنى بالعربي':'اكتب الكلمة بالإنجليزي')+'" style="width:100%;box-sizing:border-box;padding:12px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#eef1ff;font-family:inherit;font-size:16px">'+
+        '<button class="btn primary" id="lwTypeGo" style="margin-top:10px;width:100%">تحقّق</button></div>';
+      var go=document.getElementById('lwTypeGo');
+      if(go) go.onclick=function(){
+        var v=String((document.getElementById('lwType')||{}).value||'').trim();
+        if(!v){ toast('اكتب الأول'); return; }
+        finish(v);
+      };
+    };
+    mic.onclick=listen;
+    document.getElementById('lwRetry').onclick=function(){
+      if(!scored) return;
+      /* جرّب تاني: تسميع تاني بدون احتساب نقاط */
+      done=false;
+      document.getElementById('lwRetry').disabled=true;
+      var fb=document.getElementById('fb'); if(fb) fb.innerHTML='';
+      heard.textContent='دوس على المايك واتكلم';
+    };
+    if(!SR){ setTimeout(fallback,600); }
+  }};
+}
+function startListenWrite(n){
+  var pool=DB.words.filter(function(w){ return w && w.ar && w.en && w.u!==0; });
+  if(!pool.length){ toast('مفيش كلمات'); return; }
+  var due=pool.filter(function(w){ return w.seen>0 && w.due && w.due<=tToday(); });
+  var pick=shuffle(due.length>=4?due:pool).slice(0,n||8);
+  var items=pick.map(function(w,i){ return {w:w, type:'listenwrite', dir:(i%2?'ar2en':'en2ar')}; });
+  S={items:items,i:0,correct:0,total:0,xp0:DB.stats.xp,learned:0,repeats:{},wrong:0,setWords:[]};
+  var el=document.getElementById('sess');
+  if(!el){ el=document.createElement('div'); el.id='sess'; document.body.appendChild(el); }
+  document.body.style.overflow='hidden';
+  renderSession();
+}
+
 function buildQuestion(it){
   var w=it.w, t=it.type;
 
@@ -4287,6 +4493,8 @@ function buildQuestion(it){
       ta.addEventListener('keydown',function(e){ if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); go4(); } });
     }};
   }
+
+  if(t==='listenwrite'){ return lwItem(w, it.dir||'en2ar'); }
 
   if(t==='say'){
     var h='<div class="q">انطق الكلمة</div>'+
