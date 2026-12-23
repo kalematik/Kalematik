@@ -1191,6 +1191,8 @@ function renderHome(){
 
   h+=deckHTML();
 
+  h+=boardCardHTML();
+
   h+='<div class="sechead"><b>الوحدات الدراسية</b><a data-go="words">كل الوحدات</a></div>';
   h+=unitsHTML(U);
 
@@ -2891,6 +2893,27 @@ function certPrint(){
     '<body><img src="'+url+'" onload="setTimeout(function(){window.print();},300)"></body></html>');
   w.document.close();
 }
+function visitsLine(v){
+  return 'إجمالي اللي فتحوا الموقع: <b style="color:var(--green);font-size:16px">'+(v.total||0)+'</b>'+
+         '<br>النهاردة: <b style="color:var(--green);font-size:16px">'+(v.today||0)+'</b>';
+}
+function loadVisits(){
+  if(window.__VISITS || window.__VISITS_FAIL || window.__VISITS_BUSY) return;
+  window.__VISITS_BUSY = true;
+  var done=function(v){
+    window.__VISITS_BUSY = false;
+    if(v) window.__VISITS = v; else window.__VISITS_FAIL = true;
+    var b=document.getElementById('visitBox');
+    if(b) b.innerHTML = window.__VISITS ? visitsLine(window.__VISITS) : 'العدّاد مش متاح دلوقتي';
+  };
+  var fired=false;
+  var once=function(v){ if(fired) return; fired=true; done(v); };
+  setTimeout(function(){ once(null); }, 6000);
+  try{
+    if(window.KFB && KFB.getVisits){ KFB.getVisits().then(once).catch(function(){ once(null); }); }
+    else { once(null); }
+  }catch(e){ once(null); }
+}
 function renderSettings(){
   var h='<h1>حسابي</h1>';
   var pr=profile();
@@ -2915,6 +2938,11 @@ function renderSettings(){
   h+='<div class="card"><h2>🏅 شهادة المركز الأول</h2>'+certBlock()+'</div>';
 
   h+='<div class="card"><h2>الحساب والمتصدرين</h2>'+accountBlock()+'</div>';
+
+  h+='<div class="card"><h2>🏆 أوائل المنصة</h2>'+boardInlineHTML()+'</div>';
+
+  h+='<div class="card"><h2>👀 زوار الموقع</h2><p class="muted small" id="visitBox" style="margin:0">'+
+     (window.__VISITS ? visitsLine(window.__VISITS) : (window.__VISITS_FAIL ? 'العدّاد مش متاح دلوقتي' : 'بجيب الرقم…'))+'</p></div>';
 
   h+='<div class="card"><h2>نسخة احتياطية</h2>'+
      '<div class="row2"><button class="btn sm" id="exp">نزّل نسخة</button><button class="btn sm" id="imp">رجّع نسخة</button></div>'+
@@ -2947,6 +2975,7 @@ function renderSettings(){
   h+='<div style="margin-top:6px"><button class="tlink" id="openpw">'+(unlocked?'إدارة الكلمات':'وضع التعديل')+'</button></div>';
   h+=creditHTML();
   app.innerHTML=h;
+  loadVisits();
   var cd=document.getElementById('certDl'); if(cd) cd.onclick=certDownload;
   var cp=document.getElementById('certPdf'); if(cp) cp.onclick=certPrint;
   var cg=document.getElementById('certGo'); if(cg) cg.onclick=function(){ doSignIn(); };
@@ -5054,6 +5083,80 @@ function accountCard(){
     '<button class="btn sm primary" id="hsign">دخول</button></div></div>';
 }
 
+/* ===== أوائل المنصة ===== */
+function lbRows(list, n, uid){
+  var medals=['🥇','🥈','🥉'], out='';
+  (list||[]).slice(0,n||10).forEach(function(r,i){
+    var me=!!(uid && r.uid===uid);
+    out+='<div class="lb'+(me?' me':'')+'"><span class="rk">'+(medals[i]||(i+1))+'</span>'+
+      (r.photo?'<img class="av" src="'+fbEsc(r.photo)+'" alt="" referrerpolicy="no-referrer">':'<span class="av">'+fbEsc((r.name||'ط').slice(0,1))+'</span>')+
+      '<span class="nm">'+fbEsc(r.name||'طالب')+(me?' (إنت)':'')+'</span>'+
+      '<span class="pt">'+r.points+'</span></div>';
+  });
+  return out;
+}
+function lbMine(list, u){
+  if(!u) return '';
+  var inTop=(list||[]).some(function(r){ return r.uid===u.uid; });
+  if(inTop) return '';
+  return '<div class="lb me" style="margin-top:8px"><span class="rk">—</span>'+
+    (u.photo?'<img class="av" src="'+fbEsc(u.photo)+'" alt="" referrerpolicy="no-referrer">':'<span class="av">'+fbEsc((u.name||'ط').slice(0,1))+'</span>')+
+    '<span class="nm">'+fbEsc(u.name||'طالب')+' (إنت)</span><span class="pt">'+DB.stats.xp+'</span></div>'+
+    '<p class="muted small" style="margin:6px 0 0">إنت بره أول ١٠ — ذاكر شوية وهتوصل 💪</p>';
+}
+function topLoaded(){ return FB.top && FB.top.length; }
+function ensureTop(){
+  if(!fbOn() || !fbUser() || FB.top || FB.topLoading) return;
+  FB.topLoading=true;
+  try{
+    window.KFB.top(10).then(function(l){
+      FB.topLoading=false; FB.top=l||[];
+      try{ champCheck(); }catch(e){}
+      if(view==='home') renderHome(); else if(view==='settings') renderSettings();
+    }).catch(function(){ FB.topLoading=false; FB.topErr=1;
+      if(view==='home') renderHome(); else if(view==='settings') renderSettings(); });
+  }catch(e){ FB.topLoading=false; FB.topErr=1; }
+}
+function boardCardHTML(){
+  var u=fbUser();
+  var h='<div class="card"><h2>🏆 أوائل المنصة</h2>';
+  if(!fbOn()){
+    h+='<p class="muted small" style="margin:0">القائمة محتاجة تسجيل دخول. اربط حسابك من «حسابي» عشان تشوف الأوائل وتظهر معاهم.</p></div>';
+    return h;
+  }
+  if(!u){
+    h+='<p class="muted small" style="margin:0">القائمة محتاجة تسجيل دخول. <button class="tlink" data-go="settings">سجّل من «حسابي»</button></p></div>';
+    return h;
+  }
+  if(FB.topErr){ h+='<p class="muted small" style="margin:0">مش عارف أجيب الأوائل دلوقتي. جرّب تفتح الصفحة تاني.</p></div>'; return h; }
+  if(!topLoaded()){ h+='<p class="muted small" style="margin:0">بجيب الأوائل…</p></div>'; ensureTop(); return h; }
+  h+=lbRows(FB.top,3,u.uid);
+  h+='<button class="btn sm" data-go="board" style="margin-top:10px">شوف الكل</button></div>';
+  return h;
+}
+function boardInlineHTML(){
+  var u=fbUser();
+  var h='';
+  if(!fbOn()){
+    h+='<p class="muted small" style="margin:0 0 8px">القائمة محتاجة تسجيل دخول بـ Firebase. لحد ساعتها كل واحد شايف نقاطه على تليفونه.</p>';
+    h+='<div class="stats"><div class="stat"><b>'+DB.stats.xp+'</b><span>نقاطك</span></div><div class="stat"><b>'+DB.stats.streak+'</b><span>أيام متتالية</span></div></div>';
+    return h;
+  }
+  if(!u){
+    h+='<p class="muted small" style="margin:0 0 10px">سجل دخولك بجوجل عشان نقاطك تتحفظ أونلاين وتظهر في أوائل المنصة.</p>';
+    h+='<button class="gbtn" id="gsi2"><span class="g">G</span> الدخول بحساب جوجل</button>';
+    return h;
+  }
+  if(FB.topErr){ h+='<p class="muted small" style="margin:0 0 10px">مش عارف أجيب الأوائل دلوقتي. جرّب تحديث.</p>'; }
+  else if(!topLoaded()){ h+='<p class="muted small" style="margin:0 0 10px">بجيب الأوائل…</p>'; ensureTop(); }
+  else if(!FB.top.length){ h+='<p class="muted small" style="margin:0 0 10px">لسه مفيش حد مسجل. ابقى أول واحد 💪</p>'; }
+  else { h+=lbRows(FB.top,10,u.uid)+lbMine(FB.top,u); }
+  h+='<div class="row2" style="margin-top:10px"><button class="btn sm" id="rlb2">تحديث</button>'+
+     '<button class="btn sm" data-go="board">الصفحة الكاملة</button></div>'+
+     '<p class="muted small" style="margin-top:10px">النقاط بتتحدث مع كل إجابة. لو النت فصل، نقاطك بتتحفظ على تليفونك وبتترفع أول ما يرجع.</p>';
+  return h;
+}
+
 function accountBlock(){
   var u=fbUser();
   if(!fbOn()){
@@ -5076,7 +5179,9 @@ function accountBlock(){
 
 function wireAccount(){
   var a=document.getElementById('gsi'); if(a) a.onclick=doSignIn;
+  var a2=document.getElementById('gsi2'); if(a2) a2.onclick=doSignIn;
   var b=document.getElementById('soff'); if(b) b.onclick=doSignOut;
+  var r2=document.getElementById('rlb2'); if(r2) r2.onclick=function(){ FB.top=null; FB.topErr=0; loadBoard(); renderSettings(); };
 }
 
 function loadBoard(){
@@ -5251,6 +5356,38 @@ if (cfg.apiKey && cfg.projectId) {
                  at: x.at && x.at.toDate ? x.at.toDate().toISOString() : '' };
       });
     };
+    /* ===== عدّاد الزوار: أرقام بس، مفيش أي بيانات شخصية ===== */
+    const VSFLAG = 'kalimatik.visit.counted';
+    let visitDone = false;
+    const vDay = () => { const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+    const vRef = () => F.doc(db, 'stats', 'visits');
+    const vShape = (x, day) => ({ total: Number(x.total)||0, today: Number(((x.byDay||{})[day]))||0 });
+    KFB.countVisit = async () => {
+      if (visitDone) return null;
+      try { if (sessionStorage.getItem(VSFLAG)) return null; } catch (e) {}
+      const day = vDay();
+      try {
+        const res = await F.runTransaction(db, async (tx) => {
+          const snap = await tx.get(vRef());
+          const x = snap.exists() ? (snap.data() || {}) : {};
+          const by = Object.assign({}, x.byDay || {});
+          by[day] = (Number(by[day]) || 0) + 1;
+          const total = (Number(x.total) || 0) + 1;
+          tx.set(vRef(), { total: total, byDay: by, updatedAt: new Date().toISOString() }, { merge: true });
+          return { total: total, today: by[day] };
+        });
+        visitDone = true;
+        try { sessionStorage.setItem(VSFLAG, '1'); } catch (e) {}
+        return res;
+      } catch (e) { console.warn('visits:', e && e.message); return null; }
+    };
+    KFB.getVisits = async () => {
+      try {
+        const snap = await F.getDoc(vRef());
+        return vShape(snap.exists() ? (snap.data() || {}) : {}, vDay());
+      } catch (e) { console.warn('visits:', e && e.message); return null; }
+    };
     KFB.isOwner = async () => {
       try {
         const snap = await F.getDoc(F.doc(db, 'config', 'owner'));
@@ -5278,6 +5415,7 @@ if (cfg.apiKey && cfg.projectId) {
     };
 
     KFB.ready = true;
+    try { KFB.countVisit(); } catch (e) {}
     A.onAuthStateChanged(auth, onUser);
   } catch (e) {
     console.warn('Firebase مش قادر يشتغل:', e && e.message);
