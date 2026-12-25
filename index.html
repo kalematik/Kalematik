@@ -1145,6 +1145,7 @@ function freshDB(){
     stats:{streak:0,last:'',xp:0,answers:0,correct:0,days:0,points:0},
     day:{date:'',newCount:0},
     save:{size:10,batch:[],date:'',passed:true,score:0,tries:0,chosen:false},
+    pages:[],
     settings:{dailyNew:10,pw:hashPw('kalimatik2027'),level:''}
   };
 }
@@ -1153,7 +1154,7 @@ function load(){
     var raw=localStorage.getItem(KEY);
     if(raw){
       var d=JSON.parse(raw);
-      if(d&&d.words){ if(!d.exams) d.exams=[]; if(!d.read) d.read={}; if(!d.trans) d.trans=TSEED.map(function(a,i){return mkTrans(a,i);}); if(!d.settings)d.settings={dailyNew:10,pw:hashPw('kalimatik2027')}; if(!d.settings.pw)d.settings.pw=hashPw('kalimatik2027'); if(d.settings.level===undefined)d.settings.level=''; if(!d.stats)d.stats={streak:0,last:'',xp:0,answers:0,correct:0,days:0};
+      if(d&&d.words){ if(!d.pages) d.pages=[]; if(!d.exams) d.exams=[]; if(!d.read) d.read={}; if(!d.trans) d.trans=TSEED.map(function(a,i){return mkTrans(a,i);}); if(!d.settings)d.settings={dailyNew:10,pw:hashPw('kalimatik2027')}; if(!d.settings.pw)d.settings.pw=hashPw('kalimatik2027'); if(d.settings.level===undefined)d.settings.level=''; if(!d.stats)d.stats={streak:0,last:'',xp:0,answers:0,correct:0,days:0};
         if(!d.day)d.day={date:'',newCount:0};
         if(!d.save)d.save={size:10,batch:[],date:'',passed:true,score:0,tries:0,chosen:false};
         if(!d.save.batch)d.save.batch=[];
@@ -1201,8 +1202,8 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function shuffle(a){ a=a.slice(); for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i];a[i]=a[j];a[j]=t; } return a; }
 function byId(id){ for(var i=0;i<DB.words.length;i++) if(DB.words[i].id===id) return DB.words[i]; return null; }
-function dueWords(){ var t=todayStr(); return DB.words.filter(function(w){ return w.seen>0 && w.due && w.due<=t && w.u!==0; }); }
-function newWords(){ return DB.words.filter(function(w){ return w.seen===0 && w.u!==0; }); }
+function dueWords(){ var t=todayStr(); return DB.words.filter(function(w){ return w.seen>0 && w.due && w.due<=t && w.u!==0 && !w.pg; }); }
+function newWords(){ return DB.words.filter(function(w){ return w.seen===0 && w.u!==0 && !w.pg; }); }
 function ensureDay(){ var t=todayStr(); if(DB.day.date!==t){ DB.day.date=t; DB.day.newCount=0; save(); } }
 function toast(msg){
   var el=document.getElementById('toast');
@@ -1274,6 +1275,7 @@ function tabs(){
   var a=[{k:'home',ic:SVG.home,t:'الرئيسية'},{k:'words',ic:SVG.book,t:'الوحدات'},{k:'pron',ic:SVG.mic,t:'النطق'},
          {k:'book',ic:SVG.book,t:'الكتاب'},{k:'trans',ic:SVG.bulb,t:'تدريبات'},{k:'learn',ic:SVG.star,t:'شرح'},{k:'exams',ic:SVG.exam,t:'امتحانات'},
          {k:'settings',ic:SVG.user,t:'حسابي'}];
+  a.splice(2,0,{k:'pages',ic:SVG.cam,t:'صفحاتي'});
   if(unlocked) a.push({k:'add',ic:'+',t:'الإدارة'});
   return a;
 }
@@ -1427,6 +1429,8 @@ function render(){
   else if(view==='readpass') renderPassage();
   else if(view==='board') renderBoard();
   else if(view==='plan') renderPlan();
+  else if(view==='pages') renderPages();
+  else if(view==='page') renderPage();
   else if(view==='add') renderAdd();
   else renderSettings();
 }
@@ -1436,7 +1440,7 @@ function renderHome(){
   ensureDay();
   if(DB.day.date2!==todayStr()){ DB.day.date2=todayStr(); DB.day.xpStart=DB.stats.xp; save(); }
   if(typeof DB.day.xpStart!=='number') DB.day.xpStart=DB.stats.xp;
-  var total=DB.words.length, nw=newWords().length, due=dueWords().length;
+  var total=DB.words.filter(function(w){ return !w.pg; }).length, nw=newWords().length, due=dueWords().length;
   var done=DB.day.newCount, target=Math.min(DB.settings.dailyNew,nw)||DB.settings.dailyNew;
   var p = target? Math.min(100,Math.round(done*100/target)) : (due?100:0);
   var left=Math.max(0,target-Math.min(done,target));
@@ -1714,7 +1718,7 @@ function openOCR(){
   if(!el){ el=document.createElement('div'); el.id='ocr'; document.body.appendChild(el); }
   el.innerHTML='<div class="sheet"><div class="grab"></div>'+
     '<h2 style="display:flex;align-items:center;justify-content:center;gap:8px">'+SVG.cam+' صوّر صفحة من الكتاب</h2>'+
-    '<p class="muted small" style="margin:0 0 10px">صوّر صفحة فيها كلمات إنجليزي. الموقع هيقراها ويطلعلك قايمة تراجعها قبل ما تتضاف لمجموعتك.</p>'+
+    '<p class="muted small" style="margin:0 0 10px">صوّر صفحة من كتابك. الموقع بيقرا كل كلمة فيها ويطلعلك القايمة كلها تراجعها، وبعدها بتحفظها صفحة لوحدها باسمها.</p>'+
     '<input type="file" id="ocrFile" accept="image/*" style="display:none">'+
     '<div class="bigrow"><button class="cta" id="ocrPick">'+SVG.cam+' افتح الكاميرا / اختار صورة</button></div>'+
     '<div class="glass" style="margin:12px 0 4px"><div style="font-weight:800;font-size:14px;margin-bottom:8px">أو ضيف كلمة بإيدك</div>'+
@@ -1879,37 +1883,225 @@ function prepCanvas2(file){
     img.src=URL.createObjectURL(file);
   });
 }
+/* ==== OCR v2: قراءة الصفحة كلها — كل كلمة، والكلمات المركبة زي ما هي ==== */
+/* الكلمة بتتفضل زي ما اتقرت: الشرطة والأبستروفى اللي جوه الكلمة بتفضل، والمسافات مش بتتلم ولا بتتقسم */
+function ocrTok(raw){
+  var t=String(raw==null?'':raw);
+  t=t.replace(/[\u200B-\u200F\u202A-\u202E\uFEFF\u00AD]/g,'');
+  t=t.replace(/\s+/g,'');
+  t=t.replace(/^[^0-9A-Za-z\u0600-\u06FF'\u2019]+/,'');
+  t=t.replace(/^\d{1,3}\s*[.)\-\u2013]\s*(?=[A-Za-z\u0600-\u06FF]{3,})/,'');
+  t=t.replace(/[^0-9A-Za-z\u0600-\u06FF'\u2019-]+$/,'');
+  if(!t) return '';
+  if(!/[A-Za-z\u0600-\u06FF]/.test(t)) return '';
+  if(t.length>48) return '';
+  return t;
+}
+function ocrCollect(res){
+  var data=(res&&res.data)||{}, out=[], src=null, i, j, k, m;
+  if(data.words && data.words.length) src=data.words;
+  else if(data.blocks && data.blocks.length){
+    src=[];
+    for(i=0;i<data.blocks.length;i++){
+      var ps=(data.blocks[i]&&data.blocks[i].paragraphs)||[];
+      for(j=0;j<ps.length;j++){
+        var ls=(ps[j]&&ps[j].lines)||[];
+        for(k=0;k<ls.length;k++){
+          var ws=(ls[k]&&ls[k].words)||[];
+          for(m=0;m<ws.length;m++) src.push(ws[m]);
+        }
+      }
+    }
+  }
+  if(src && src.length){
+    for(i=0;i<src.length;i++){
+      var wd=src[i]||{};
+      var txt=(wd.text!=null?wd.text:(wd.value!=null?wd.value:''));
+      if(!String(txt||'').trim()) continue;
+      out.push({t:txt, c:(typeof wd.confidence==='number'?wd.confidence:0), b:(wd.bbox||null)});
+    }
+  }
+  if(!out.length){
+    String(data.text||'').split(/\s+/).forEach(function(t){ if(t) out.push({t:t,c:0,b:null}); });
+  }
+  return out;
+}
+/* كل الكلمات اللي في الصفحة، بالترتيب، من غير أي سقف على العدد */
+function ocrRowsFrom(res,mode){
+  var rows=[], seen={};
+  ocrCollect(res).forEach(function(o){
+    var t=ocrTok(o.t); if(!t) return;
+    var isLat=/[A-Za-z]/.test(t), isAr=/[\u0600-\u06FF]/.test(t);
+    if(mode==='eng' && !isLat) return;
+    if(mode==='ara' && !isAr) return;
+    var key=t.toLowerCase();
+    if(seen[key]) return;
+    seen[key]=1;
+    rows.push({en:t, ar:'', on:true, conf:(o.c||0), low:(o.c>0 && o.c<70)});
+  });
+  return rows;
+}
+function ocrCountRows(res,mode){ return ocrRowsFrom(res,mode).length; }
+/* دمج قرايتين (إنجليزي لوحده + عربي لوحده) في قايمة واحدة بترتيب الصفحة */
+function bboxOverlap(a,b){
+  if(!a||!b) return 0;
+  var x0=Math.max(a.x0,b.x0), y0=Math.max(a.y0,b.y0), x1=Math.min(a.x1,b.x1), y1=Math.min(a.y1,b.y1);
+  if(x1<=x0||y1<=y0) return 0;
+  var inter=(x1-x0)*(y1-y0);
+  var arA=Math.max(1,(a.x1-a.x0)*(a.y1-a.y0));
+  var arB=Math.max(1,(b.x1-b.x0)*(b.y1-b.y0));
+  return inter/Math.min(arA,arB);
+}
+/* دمج قرايتين (إنجليزي لوحده + عربي لوحده) في قايمة واحدة بترتيب الصفحة.
+   كل مرور مسؤول عن لغته بس، ولو نفس المكان اتقرا في الاتنين بنسيب القراية الواثقة أكتر. */
+function ocrRowsMerged(rEng,rAra){
+  var E=[], A=[];
+  ocrCollect(rEng).forEach(function(o){
+    var t=ocrTok(o.t); if(!t) return;
+    if(!/[A-Za-z]/.test(t)) return;
+    if(/[\u0600-\u06FF]/.test(t)) return;      /* الحروف العربية مش شغل مرور الإنجليزي */
+    E.push({t:t, c:(o.c||0), b:(o.b||null)});
+  });
+  ocrCollect(rAra).forEach(function(o){
+    var t=ocrTok(o.t); if(!t) return;
+    if(!/[\u0600-\u06FF]/.test(t)) return;      /* مرور العربي: عربي بس */
+    if(/[A-Za-z]/.test(t)) return;
+    if((o.c||0) < 70) return;                   /* القراية المهزوزة بتتشال */
+    A.push({t:t, c:(o.c||0), b:(o.b||null)});
+  });
+  /* كلمة لاتينية تبان كلمة حقيقية (مش خربطة من مرور الإنجليزي على سطر عربي) */
+  var looksWord=function(t){
+    if(!t || t.length<3) return false;
+    if(/[0-9]/.test(t)) return false;
+    if(!/[aeiouy]/i.test(t)) return false;
+    if(/[bcdfghjklmnpqrstvwxz]{4,}/i.test(t)) return false;
+    return true;
+  };
+  var keepE=[], keepA=[];
+  E.forEach(function(e){
+    var drop=false;
+    for(var i=0;i<A.length;i++){ if(bboxOverlap(e.b,A[i].b)>0.5 && A[i].c>e.c+15){ drop=true; break; } }
+    if(!drop) keepE.push(e);
+  });
+  A.forEach(function(a){
+    var drop=false;
+    for(var i=0;i<E.length;i++){
+      /* بنسيب العربي إلا لو نفس المكان اتقرا إنجليزي أوضح وواثق أكتر بفرق واضح */
+      if(bboxOverlap(a.b,E[i].b)>0.5 && E[i].c>a.c+15 && looksWord(E[i].t)){ drop=true; break; }
+    }
+    if(!drop) keepA.push(a);
+  });
+  /* صفحة إنجليزي بحتة: شوية عربي طلعوا غلط بيتشالوا، والعكس */
+  if(keepA.length && keepE.length>=15 && keepA.length < keepE.length*0.1) keepA=[];
+  if(keepE.length && keepA.length>=15 && keepE.length < keepA.length*0.1) keepE=[];
+  var list=keepE.concat(keepA), map={}, out=[];
+  list.forEach(function(x){
+    var k=x.t.toLowerCase();
+    if(map[k]){ if(x.c>(map[k].c||0)) map[k].c=x.c; return; }
+    map[k]=x; out.push(x);
+  });
+  var hs=out.filter(function(x){ return x.b; }).map(function(x){ return Math.max(6, x.b.y1-x.b.y0); }).sort(function(a,b){ return a-b; });
+  var lh=hs.length?hs[Math.floor(hs.length/2)]:20;
+  out.forEach(function(x){
+    x._row = x.b?Math.round(x.b.y0/Math.max(10,lh*0.7)):0;
+    x._x   = x.b?x.b.x0:0;
+  });
+  out.sort(function(p,q){ if(p._row!==q._row) return p._row-q._row; return p._x-q._x; });
+  return out.map(function(x){ return {en:x.t, ar:'', on:true, conf:x.c, low:(x.c>0 && x.c<70)}; });
+}
+
+/* صورة نضيفة للقراية: رمادي + تباين، من غير تحويل لأبيض وأسود (التحويل بيضيّع الحروف الرفيعة) */
+function prepSoft(cv){
+  var ctx=cv.getContext('2d'), w=cv.width, h=cv.height;
+  var id=ctx.getImageData(0,0,w,h), p=id.data, n=w*h, i;
+  var gray=new Uint8Array(n), hist=new Uint32Array(256);
+  for(i=0;i<n;i++){
+    var g=0.299*p[i*4]+0.587*p[i*4+1]+0.114*p[i*4+2];
+    g=g<0?0:(g>255?255:g); gray[i]=g; hist[g]++;
+  }
+  var lo=0, hi=255, acc=0, cut=Math.max(1,Math.round(n*0.005));
+  for(i=0;i<256;i++){ acc+=hist[i]; if(acc>cut){ lo=i; break; } }
+  acc=0;
+  for(i=255;i>=0;i--){ acc+=hist[i]; if(acc>cut){ hi=i; break; } }
+  if(hi-lo<40){ lo=0; hi=255; }
+  for(i=0;i<n;i++){
+    var v=(gray[i]-lo)*255/(hi-lo); v=v<0?0:(v>255?255:v);
+    p[i*4]=p[i*4+1]=p[i*4+2]=v; p[i*4+3]=255;
+  }
+  ctx.putImageData(id,0,0);
+  return {w:w,h:h};
+}
+function prepCanvas3(file){
+  return new Promise(function(res){
+    var img=new Image();
+    img.onload=function(){
+      try{
+        var sc=Math.min(2.6, Math.max(1, 2600/Math.max(1,img.width)));
+        var w=Math.round(img.width*sc), h=Math.round(img.height*sc);
+        var MAXP=14000000;
+        if(w*h>MAXP){ var k=Math.sqrt(MAXP/(w*h)); w=Math.round(w*k); h=Math.round(h*k); }
+        var cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+        var ctx=cv.getContext('2d');
+        ctx.imageSmoothingEnabled=true;
+        try{ ctx.imageSmoothingQuality='high'; }catch(e){}
+        ctx.fillStyle='#FFFFFF'; ctx.fillRect(0,0,w,h);
+        ctx.drawImage(img,0,0,w,h);
+        prepSoft(cv);
+        res({canvas:cv, scale:Math.round(sc*100)/100, w:w, h:h});
+      }catch(e){ res(null); }
+    };
+    img.onerror=function(){ res(null); };
+    img.src=URL.createObjectURL(file);
+  });
+}
 function runPass(cv,file,lang,psm,p0,p1){
+  var img=(cv||file);
   var setP=function(p,msg){
     var pb=document.getElementById('pb'); if(pb) pb.style.width=Math.round(p*100)+'%';
     var cb=document.getElementById('cpb'); if(cb) cb.style.width=Math.round(p*100)+'%';
     var m=document.getElementById('ocrMsg'); if(m&&msg) m.textContent=msg;
     var m2=document.getElementById('cmsg'); if(m2&&msg) m2.textContent=msg;
+    var m3=document.getElementById('pmsg'); if(m3&&msg) m3.textContent=msg;
   };
   setP(p0,'بنحمّل قارئ الصور أول مرة (بياخد وقت)…');
-  return Tesseract.createWorker(lang,1,{
-    langPath:'https://tessdata.projectnaptha.com/4.0.0_fast',
-    gzip:true, cacheMethod:'write',
+  var L=String(lang||'eng'), PS=String(psm||'3');
+  return makeWorker(L,PS,img,setP,p0,p1,false).catch(function(e1){
+    return makeWorker(L,PS,img,setP,p0,p1,true).catch(function(e2){
+      if(L!=='eng') return makeWorker('eng',PS,img,setP,p0,p1,true);
+      throw e2;
+    });
+  });
+}
+function makeWorker(lang,psm,img,setP,p0,p1,noLangPath){
+  var opt={ cacheMethod:'write',
     logger:function(m){ if(m&&m.progress!=null) setP(p0+(p1-p0)*m.progress, ocrMsgFor(m)); },
-    errorHandler:function(e){ window.__ocrErr=String((e&&e.message)||e); }
-  }).then(function(w){
-    return w.setParameters({tessedit_pageseg_mode:String(psm||'6'), preserve_interword_spaces:'1'}).then(function(){
-      return w.recognize(cv||file);
+    errorHandler:function(e){ window.__ocrErr=String((e&&e.message)||e); } };
+  if(!noLangPath){ opt.langPath='https://tessdata.projectnaptha.com/4.0.0_fast'; opt.gzip=true; }
+  return Tesseract.createWorker(lang,1,opt).then(function(w){
+    return w.setParameters({
+      tessedit_pageseg_mode:String(psm||'3'),
+      preserve_interword_spaces:'1',
+      user_defined_dpi:'300'
+    }).then(function(){
+      return w.recognize(img);
     }).then(function(res){ return w.terminate().then(function(){ return res; }); });
   });
 }
-var OCRLANG='eng';
+var OCRLANG='eng+ara';
 function ocrTopBox(){
   return '<div style="margin:14px 0 6px"><span class="muted small" style="margin-inline-end:8px">الكلمات اللي بتقراها:</span>'+
+    '<button class="chip '+(OCRLANG==='eng+ara'?'on':'')+'" id="olBoth">إنجليزي + عربي</button> '+
     '<button class="chip '+(OCRLANG==='eng'?'on':'')+'" id="olEng">إنجليزي</button> '+
     '<button class="chip '+(OCRLANG==='ara'?'on':'')+'" id="olAra">عربي</button></div>'+
-    '<p class="muted small" style="margin:0 0 10px">افتراضي إنجليزي — ده اللي بيقرا صفحات الكلمات أحسن. العربي بياخد وقت أطول ومش بيقرا الكلمات الإنجليزي.</p>'+
+    '<p class="muted small" style="margin:0 0 10px">افتراضي: الاتنين مع بعض — بيقرا كل اللي في الصفحة، عربي وإنجليزي، من غير ما يسيب كلمة. لو الصفحة إنجليزي بس، اختار «إنجليزي» وهو أسرع شوية.</p>'+
     ocrManualBox();
 }
 function ocrBindTop(){
-  var e=document.getElementById('olEng'), a=document.getElementById('olAra');
-  if(e) e.onclick=function(){ OCRLANG='eng'; var ob=document.getElementById('ocrBody'); if(ob){ ob.innerHTML=ocrTopBox(); ocrBindTop(); } };
-  if(a) a.onclick=function(){ OCRLANG='ara'; var ob=document.getElementById('ocrBody'); if(ob){ ob.innerHTML=ocrTopBox(); ocrBindTop(); } };
+  var b=document.getElementById('olBoth'), e=document.getElementById('olEng'), a=document.getElementById('olAra');
+  var set=function(v){ OCRLANG=v; var ob=document.getElementById('ocrBody'); if(ob){ ob.innerHTML=ocrTopBox(); ocrBindTop(); } };
+  if(b) b.onclick=function(){ set('eng+ara'); };
+  if(e) e.onclick=function(){ set('eng'); };
+  if(a) a.onclick=function(){ set('ara'); };
   ocrBindManual('');
 }
 function ocrManualBox(){
@@ -1952,21 +2144,56 @@ function runOCR(file){
   loadTesseract().then(function(){
     var m=document.getElementById('ocrMsg'); if(m) m.textContent='بحسّن الصورة… (تكبير + تباين)';
     var pb=document.getElementById('pb'); if(pb) pb.style.width='4%';
-    return prepCanvas2(file);
+    return prepCanvas3(file);
   }).then(function(pre){
-    var cv=pre?pre.canvas:null;
-    window.__ocrPrep = pre ? ('تكبير '+pre.scale+'x · '+pre.w+'×'+pre.h+' · threshold '+pre.thr) : 'من غير معالجة';
-    return runPass(cv,file,OCRLANG,'6',.06,.98);
-  }).then(function(r){
-    var text=(r&&r.data&&r.data.text)||'';
-    var o=ocrWords(text,OCRLANG);
-    if(!o.main.length && !o.unsure.length){
-      ocrFail(url,text,'القارئ مالقاش كلمات إنجليزي واضحة في الصورة. جرّب صورة أوضح: إضاءة أحسن، الورقة كلها جوه الكادر، والكاميرا قريبة من الكلمات.');
+    var cvG=pre?pre.canvas:null;
+    window.__ocrPrep = pre ? ('تكبير '+pre.scale+'x · '+pre.w+'×'+pre.h) : 'من غير معالجة';
+    var m0=document.getElementById('ocrMsg'); if(m0) m0.textContent='بقرا الصفحة كلها…';
+    var txtOf=function(r){ return (r&&r.data&&r.data.text)||''; };
+    /* عربي + إنجليزي: كل لغة بتتقري لوحدها في مرور مستقل، وبعدها بندمج النتيجتين —
+       ده أدق بكتير من مرور واحد بلغتين مع بعض على صفحة فيها السطرين */
+    if(OCRLANG==='eng+ara'){
+      return runPass(cvG,file,'eng','3',.05,.38).then(function(rE){
+        return runPass(cvG,file,'ara','3',.38,.70).then(function(rA){
+          var rows=ocrRowsMerged(rE,rA);
+          var text=txtOf(rE)+'\n'+txtOf(rA);
+          var mp=pre?((pre.w*pre.h)/1e6):0;
+          if(rows.length>=12 && (mp<=0 || rows.length/mp>=4)) return {rows:rows, text:text, how:'مرورين: إنجليزي + عربي'};
+          var m1=document.getElementById('ocrMsg'); if(m1) m1.textContent='القراية الأولى طلعت قليلة — بجرّب نسخة تانية أوضح…';
+          return prepCanvas2(file).then(function(bin){
+            var cvB=bin?bin.canvas:null;
+            return runPass(cvB,file,'eng','3',.70,.85).then(function(rE2){
+              return runPass(cvB,file,'ara','3',.85,.99).then(function(rA2){
+                var rows2=ocrRowsMerged(rE2,rA2);
+                if(rows2.length>rows.length) return {rows:rows2, text:txtOf(rE2)+'\n'+txtOf(rA2), how:'تباين عالي · مرورين'};
+                return {rows:rows, text:text, how:'مرورين: إنجليزي + عربي'};
+              });
+            }).catch(function(){ return {rows:rows, text:text, how:'مرورين: إنجليزي + عربي'}; });
+          }).catch(function(){ return {rows:rows, text:text, how:'مرورين: إنجليزي + عربي'}; });
+        });
+      });
+    }
+    return runPass(cvG,file,OCRLANG,'3',.05,.70).then(function(r){
+      var n1=ocrCountRows(r,OCRLANG);
+      var mp=pre?((pre.w*pre.h)/1e6):0;
+      if(n1>=12 && (mp<=0 || n1/mp>=4)) return {rows:ocrRowsFrom(r,OCRLANG), text:txtOf(r), how:'قراية واحدة'};
+      var m1=document.getElementById('ocrMsg'); if(m1) m1.textContent='القراية الأولى طلعت قليلة — بجرّب نسخة تانية أوضح…';
+      return prepCanvas2(file).then(function(bin){
+        var cvB=bin?bin.canvas:null;
+        return runPass(cvB,file,OCRLANG,'3',.70,.98).then(function(r2){
+          return (ocrCountRows(r2,OCRLANG)>n1)?{rows:ocrRowsFrom(r2,OCRLANG), text:txtOf(r2), how:'تباين عالي'}:{rows:ocrRowsFrom(r,OCRLANG), text:txtOf(r), how:'قراية واحدة'};
+        }).catch(function(){ return {rows:ocrRowsFrom(r,OCRLANG), text:txtOf(r), how:'قراية واحدة'}; });
+      });
+    });
+  }).then(function(sel){
+    var text=sel.text||'';
+    OCR.rows=sel.rows||[];
+    if(!OCR.rows.length){
+      ocrFail(url,text,'القارئ مالقاش كلمات واضحة في الصورة. جرّب صورة أوضح: إضاءة أحسن، الورقة كلها جوه الكادر، والكاميرا قريبة من الكلمات.');
       OCR.busy=false; return;
     }
-    OCR.rows=o.main.map(function(w){ return {en:w,ar:'',on:true}; })
-      .concat(o.unsure.map(function(u){ return {en:u.en,ar:'',on:false,tag:u.tag}; }));
-    renderOCRList(url,text,(OCRLANG==='ara'?'اللغة: عربي':'اللغة: إنجليزي')+' · psm 6 · '+(window.__ocrPrep||''),o.main.length);
+    var langTxt=(OCRLANG==='eng+ara')?'إنجليزي + عربي':(OCRLANG==='ara'?'عربي':'إنجليزي');
+    renderOCRList(url,text,'اللغة: '+langTxt+' · psm 3 · '+sel.how+' · '+(window.__ocrPrep||''),OCR.rows.length);
     OCR.busy=false;
   }).catch(function(err){
     ocrFail(url,'',String((err&&err.message)||err||'حصلت مشكلة في القراءة'));
@@ -2052,66 +2279,185 @@ function ocrAccept(raw){
   if(/^[A-Z]{2,}$/.test(t) && t.length<5) return null;
   return t;
 }
-/* OCR words: مفيش قاموس ومفيش إبدال — الكلمة تفضل زي ما اتقرت */
+/* OCR words (للنص المكتوب بإيدك): كل كلمة زي ما هي، مفيش فلترة ومفيش سقف */
 function ocrWords(text,mode){
-  var main=[], unsure=[], seen={};
+  var main=[], seen={};
   String(text||'').replace(/[|_\[\]{}<>~^`\\]+/g,' ').split(/\s+/).forEach(function(raw){
-    var t=String(raw||'').replace(/^[^0-9A-Za-z\u0600-\u06FF']+|[^0-9A-Za-z\u0600-\u06FF']+$/g,'');
+    var t=ocrTok(raw);
     if(!t) return;
-    if(/^[0-9]+([.,:\/-][0-9]+)*$/.test(t)) return;
-    if(!/[A-Za-z\u0600-\u06FF]/.test(t)) return;
-    if(t.length<2 || t.length>32) return;
+    var isLat=/[A-Za-z]/.test(t), isAr=/[\u0600-\u06FF]/.test(t);
+    if(mode==='ara' && !isAr) return;
+    if(mode==='eng' && !isLat) return;
     var k=t.toLowerCase();
     if(seen[k]) return;
     seen[k]=1;
-    var isLat=/^[A-Za-z][A-Za-z'\u2019-]*$/.test(t);
-    var isAr=/^[\u0600-\u06FF]+$/.test(t);
-    if(mode==='ara'){
-      if(isAr) main.push(t);
-      return;                                   /* في الوضع العربي بنعرض العربي بس */
-    }
-    if(!isLat) return;                          /* الوضع الإنجليزي: لاتيني بس — العربي والرموز مستبعدين */
-    var weak = (t.length<=2) || !/[aeiouy]/i.test(t) || /[bcdfghjklmnpqrstvwxz]{4,}/i.test(t);
-    if(weak) unsure.push({en:t, tag:'مش واضح'});
-    else main.push(t);
+    main.push(t);
   });
-  return {main:main, unsure:unsure};
+  return {main:main, unsure:[]};
 }
 function rawBox(text,diag){
   if(!text) return '';
-  var t=String(text).slice(0,4000);
+  var t=String(text).slice(0,20000);
   return '<details open style="margin-top:12px"><summary class="muted small" style="cursor:pointer">نص القراءة الخام (للمراجعة)'+(diag?' · '+esc(diag):'')+'</summary>'+
     '<pre class="rawocr" style="white-space:pre-wrap;font-size:11px;line-height:1.45;max-height:180px;overflow:auto;background:rgba(255,255,255,.04);padding:10px;border-radius:10px;margin-top:8px;color:#9E977F;direction:ltr;text-align:left">'+esc(t)+'</pre></details>';
 }
-function renderOCRList(url,rawText,diag,nMain){
-  nMain=(nMain==null)?OCR.rows.length:nMain;
-  var h=(url?'<img class="prev" src="'+url+'">':'')+
-    '<p class="muted small" style="margin:12px 0 4px">لقيت <b>'+nMain+'</b> كلمة في الصورة — زي ما اتقروا بالظبط، من غير أي تصحيح. علّم على اللي عايز تحفظه، واكتب المعنى العربي لو حبيت:</p>'+
-    '<div id="ocrRows">';
-  OCR.rows.forEach(function(r,i){
-    if(i>=nMain) return;
-    h+='<div class="ocrow"><input type="checkbox" data-oc="'+i+'" '+(r.on?'checked':'')+'>'+
-       '<input class="en" data-oen="'+i+'" value="'+esc(r.en)+'" dir="ltr">'+
-       '<input class="ar" data-oar="'+i+'" value="" placeholder="المعنى"></div>';
+/* ================= صفحات من الكتاب — كل صفحة مجموعة لوحدها ================= */
+function pagesInit(){ if(!Array.isArray(DB.pages)) DB.pages=[]; }
+function pageById(id){ pagesInit(); for(var i=0;i<DB.pages.length;i++){ if(DB.pages[i].id===id) return DB.pages[i]; } return null; }
+function pageWordObjs(p){
+  var ids={}; ((p&&p.words)||[]).forEach(function(x){ if(x.id) ids[x.id]=1; });
+  var out=DB.words.filter(function(w){ return ids[w.id]; });
+  if(out.length) return out;
+  return ((p&&p.words)||[]).map(function(x,i){ return {id:'',en:x.en,ar:x.ar||'',emoji:'',seen:0,box:0,ok:0,bad:0,due:''}; });
+}
+function defaultPageName(){ pagesInit(); return 'صفحة '+(DB.pages.length+1); }
+function savePageAs(name,rows){
+  pagesInit();
+  var id='pg'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  var p={id:id, name:(String(name||'').trim()||defaultPageName()), ts:new Date().toISOString(), words:[]};
+  var have={};
+  DB.words.forEach(function(w){ have[String(w.en||'').toLowerCase()]=w; });
+  rows.forEach(function(r){
+    var en=String(r.en||'').trim(); if(!en) return;
+    var k=en.toLowerCase();
+    if(have[k]){
+      var ex=have[k];
+      /* كلمة موجودة عندك قبل كده: بتتربط بالصفحة من غير ما تتكرر */
+      p.words.push({id:ex.id, en:ex.en, ar:ex.ar||String(r.ar||'').trim()});
+      if(ex.ar) return;
+      ex.ar=String(r.ar||'').trim();
+      return;
+    }
+    var nw={id:'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+      en:en, ar:String(r.ar||'').trim(), emoji:'', img:'', s:'', syn:'', ant:'',
+      box:0, due:'', seen:0, ok:0, bad:0, seed:false, own:true, pg:id};
+    DB.words.push(nw);
+    have[k]=nw;
+    p.words.push({id:nw.id, en:nw.en, ar:nw.ar});
+  });
+  DB.pages.push(p);
+  save();
+  try{ if(fbOn()&&window.KFB.pushOwn) window.KFB.pushOwn(p.words.map(function(x){ return {en:x.en,ar:x.ar||''}; })); }catch(e){}
+  return p;
+}
+function deletePage(id){
+  pagesInit();
+  DB.pages=DB.pages.filter(function(p){ return p.id!==id; });
+  DB.words=DB.words.filter(function(w){ return w.pg!==id; });
+  save();
+}
+function renamePage(id,name){
+  var p=pageById(id); if(!p) return;
+  var n=String(name||'').trim(); if(!n) return;
+  p.name=n; save();
+}
+function renderPages(){
+  pagesInit();
+  var h='<h1>صفحاتي <span class="muted small">('+DB.pages.length+')</span></h1>'+
+    '<p class="muted">كل صفحة بتصوّرها بتتحفظ لوحدها باسمها. افتح الصفحة اللي عايزها وذاكر كلماتها هي بس.</p>'+
+    '<div class="card" style="padding:12px"><button class="btn primary" id="pgNew" style="width:100%">📷 صوّر صفحة جديدة</button></div>';
+  if(!DB.pages.length){
+    h+='<div class="card"><p class="muted" style="margin:0">لسه مفيش صفحات. صوّر أول صفحة من كتابك وهتلاقيها هنا.</p></div>';
+  }
+  DB.pages.slice().reverse().forEach(function(p){
+    var n=(p.words||[]).length;
+    var d=String(p.ts||'').slice(0,10);
+    h+='<div class="card"><div style="display:flex;align-items:center;gap:10px">'+
+       '<div style="flex:1;min-width:0"><div style="font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(p.name)+'</div>'+
+       '<div class="muted small">'+n+' كلمة'+(d?' · '+esc(d):'')+'</div></div>'+
+       '<button class="btn sm primary" data-pgstudy="'+p.id+'">ذاكرها</button></div>'+
+       '<div class="row2" style="margin-top:8px"><button class="btn sm" data-pgopen="'+p.id+'">اعرض الكلمات</button>'+
+       '<button class="btn sm" data-pgren="'+p.id+'">غيّر الاسم</button></div>'+
+       '<div class="bigrow" style="margin-top:6px"><button class="btn sm" data-pgdel="'+p.id+'">امسح الصفحة</button></div></div>';
+  });
+  app.innerHTML=h;
+  var nb=document.getElementById('pgNew'); if(nb) nb.onclick=function(){ openOCR(); };
+  document.querySelectorAll('[data-pgstudy]').forEach(function(b){ b.onclick=function(){
+    var p=pageById(b.getAttribute('data-pgstudy')); if(!p) return;
+    var ws=pageWordObjs(p);
+    if(!ws.length){ toast('الصفحة دي مفيهاش كلمات'); return; }
+    startPron(ws.slice(), ws.length, 'word');
+  }; });
+  document.querySelectorAll('[data-pgopen]').forEach(function(b){ b.onclick=function(){ PGPAGE=b.getAttribute('data-pgopen'); go('page'); }; });
+  document.querySelectorAll('[data-pgren]').forEach(function(b){ b.onclick=function(){
+    var p=pageById(b.getAttribute('data-pgren')); if(!p) return;
+    var n=window.prompt('اسم الصفحة الجديد:', p.name);
+    if(n===null) return;
+    renamePage(p.id,n); renderPages(); toast('اتغيّر الاسم');
+  }; });
+  document.querySelectorAll('[data-pgdel]').forEach(function(b){ b.onclick=function(){
+    var p=pageById(b.getAttribute('data-pgdel')); if(!p) return;
+    if(!window.confirm('تمسح «'+p.name+'» وكل كلماتها؟')) return;
+    deletePage(p.id); renderPages(); toast('الصفحة اتمسحت');
+  }; });
+}
+var PGPAGE=null;
+function renderPage(){
+  var p=pageById(PGPAGE);
+  if(!p){ go('pages'); return; }
+  var ws=pageWordObjs(p);
+  var h='<button class="btn sm" id="pgBack" style="margin-bottom:12px">رجوع للصفحات</button>';
+  h+='<h1 style="font-size:20px">'+esc(p.name)+'</h1>';
+  h+='<p class="muted small" style="margin-top:-6px">'+ws.length+' كلمة في الصفحة دي.</p>';
+  h+='<div class="row2" style="margin:10px 0"><button class="btn primary" id="pgStudy2" style="flex:1">ذاكر الصفحة دي</button>'+
+     '<button class="btn" id="pgRen2" style="flex:1">غيّر الاسم</button></div>';
+  h+='<div class="card" style="padding:6px 16px">';
+  ws.forEach(function(w,i){
+    h+='<div class="ocrow"><input type="checkbox" data-pw="'+i+'" checked>'+
+       '<input class="en" data-pwen="'+i+'" value="'+esc(w.en)+'" dir="ltr">'+
+       '<input class="ar" data-pwar="'+i+'" value="'+esc(w.ar||'')+'" placeholder="المعنى"></div>';
   });
   h+='</div>';
-  var nUns=OCR.rows.length-nMain;
-  if(nUns>0){
-    h+='<details open style="margin-top:12px"><summary class="muted small" style="cursor:pointer;font-weight:700">كلمات تانية اتقرت من الصورة ('+nUns+') — مش في القاموس، شوفها لو عايز</summary><div id="ocrRows2" style="margin-top:8px">';
-    OCR.rows.forEach(function(r,i){
-      if(i<nMain) return;
-      h+='<div class="ocrow"><input type="checkbox" data-oc="'+i+'" '+(r.on?'checked':'')+'>'+
-         '<input class="en" data-oen="'+i+'" value="'+esc(r.en)+'" dir="ltr">'+
-         '<input class="ar" data-oar="'+i+'" value="" placeholder="المعنى">'+
-         (r.tag?'<span class="muted small" style="font-size:10px;opacity:.85">'+esc(r.tag)+'</span>':'')+'</div>';
-    });
-    h+='</div></details>';
-  }
+  h+='<div class="bigrow" style="margin-top:10px"><button class="btn sm" id="pgDel2">امسح الصفحة</button></div>';
+  app.innerHTML=h;
+  document.getElementById('pgBack').onclick=function(){ go('pages'); };
+  document.getElementById('pgStudy2').onclick=function(){ startPron(ws.slice(), ws.length, 'word'); };
+  document.getElementById('pgRen2').onclick=function(){
+    var n=window.prompt('اسم الصفحة الجديد:', p.name);
+    if(n===null) return; renamePage(p.id,n); renderPage(); toast('اتغيّر الاسم');
+  };
+  document.getElementById('pgDel2').onclick=function(){
+    if(!window.confirm('تمسح «'+p.name+'» وكل كلماتها؟')) return;
+    deletePage(p.id); go('pages'); toast('الصفحة اتمسحت');
+  };
+  document.querySelectorAll('[data-pwen]').forEach(function(inp){ inp.oninput=function(){
+    var w=ws[+inp.getAttribute('data-pwen')]; if(!w) return;
+    var rec=DB.words.filter(function(x){ return x.id===w.id; })[0]; if(!rec) return;
+    rec.en=inp.value;
+    (p.words||[]).forEach(function(x){ if(x.id===w.id) x.en=inp.value; });
+    save();
+  }; });
+  document.querySelectorAll('[data-pwar]').forEach(function(inp){ inp.oninput=function(){
+    var w=ws[+inp.getAttribute('data-pwar')]; if(!w) return;
+    var rec=DB.words.filter(function(x){ return x.id===w.id; })[0]; if(!rec) return;
+    rec.ar=inp.value;
+    (p.words||[]).forEach(function(x){ if(x.id===w.id) x.ar=inp.value; });
+    save();
+  }; });
+}
+function renderOCRList(url,rawText,diag,nMain){
+  var all=(nMain==null)?OCR.rows.length:nMain;
+  var h=(url?'<img class="prev" src="'+url+'">':'')+
+    '<p class="muted small" style="margin:12px 0 4px">لقيت <b>'+all+'</b> كلمة في الصفحة — كل كلمة فيها، بالترتيب وزي ما هي بالحرف، من غير أي إضافة. الكلمة اللي مكررة في الصفحة بتظهر مرة واحدة. اللي جنبه «راجعها» القراية مش واثقة فيه، صحّحه لو اتقرا غلط:</p>'+
+    '<div class="row2" style="margin:0 0 10px"><button class="btn sm" id="ocrAll">علّم على الكل</button>'+
+    '<button class="btn sm" id="ocrNone">شيل العلَم من الكل</button></div>'+
+    '<div id="ocrRows">';
+  OCR.rows.forEach(function(r,i){
+    h+='<div class="ocrow"><input type="checkbox" data-oc="'+i+'" '+(r.on?'checked':'')+'>'+
+       '<input class="en" data-oen="'+i+'" value="'+esc(r.en)+'" dir="ltr">'+
+       '<input class="ar" data-oar="'+i+'" value="'+esc(r.ar||'')+'" placeholder="المعنى">'+
+       (r.low?'<span class="muted small" style="font-size:10px;opacity:.9">راجعها</span>':'')+'</div>';
+  });
+  h+='</div>';
   h+=rawBox(rawText,diag)+'<div class="muted small" id="ocCount" style="margin-top:12px;text-align:center;font-weight:700"></div>'+
+     '<div class="card" style="margin-top:12px"><b>احفظ الصفحة دي</b>'+
+     '<p class="muted small" style="margin:6px 0 8px">الصفحة بتتحفظ مجموعة لوحدها باسمها — تذاكرها لوحدها في أي وقت، وتقدر تغيّر اسمها أو تمسحها.</p>'+
+     '<input id="pgName" value="'+esc(defaultPageName())+'" style="width:100%;box-sizing:border-box;padding:13px 14px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.13);color:#F7F2E6;font-family:inherit;font-size:15px">'+
+     '<button class="bigbtn primary" id="ocrSavePage" style="font-size:16px;margin-top:10px">احفظ الصفحة</button></div>'+
      '<div class="row2" style="margin-top:10px"><button class="btn sm" id="ocrPron">🗣️ تمرين نطق على الكلمات دي</button>'+
      '<button class="btn sm" id="ocrRand">🎲 كلمات عشوائية</button></div>'+
-     '<div class="bigrow" style="margin-top:8px"><button class="bigbtn primary" id="ocrSave" style="font-size:16px">أضف المحدد</button></div>'+
-     '<div class="bigrow" style="margin-top:8px"><button class="bigbtn" id="ocrStudy" style="font-size:16px">📷 احفظ من الصورة دي</button></div>';
+     '<div class="row2" style="margin-top:8px"><button class="btn sm" id="ocrSave">أضف للمجموعة العامة</button>'+
+     '<button class="btn sm" id="ocrStudy">📷 احفظ من الصورة دي</button></div>';
   ocrStatus(h);
   var ocCount=function(){
     var el=document.getElementById('ocCount'); if(!el) return;
@@ -2119,6 +2465,9 @@ function renderOCRList(url,rawText,diag,nMain){
     el.textContent='معلّم على '+on+' من '+tot+' كلمة';
   };
   document.querySelectorAll('[data-oc]').forEach(function(cb){ cb.onchange=function(){ OCR.rows[+cb.dataset.oc].on=cb.checked; ocCount(); }; });
+  var sa=document.getElementById('ocrAll'), sn=document.getElementById('ocrNone');
+  if(sa) sa.onclick=function(){ OCR.rows.forEach(function(r){ r.on=true; }); renderOCRList(url,rawText,diag,OCR.rows.length); };
+  if(sn) sn.onclick=function(){ OCR.rows.forEach(function(r){ r.on=false; }); renderOCRList(url,rawText,diag,OCR.rows.length); };
   ocCount();
   document.querySelectorAll('[data-oen]').forEach(function(inp){ inp.oninput=function(){ OCR.rows[+inp.dataset.oen].en=inp.value; }; });
   document.querySelectorAll('[data-oar]').forEach(function(inp){ inp.oninput=function(){ OCR.rows[+inp.dataset.oar].ar=inp.value; }; });
@@ -2145,6 +2494,16 @@ function renderOCRList(url,rawText,diag,nMain){
   if(pb2) pb2.onclick=function(){
     var el=document.getElementById('ocr'); if(el) el.classList.remove('on');
     startPron(null,8);
+  };
+  var spb=document.getElementById('ocrSavePage');
+  if(spb) spb.onclick=function(){
+    var rows=OCR.rows.filter(function(r){ return r.on && r.en.trim(); }).map(function(r){ return {en:r.en.trim(),ar:(r.ar||'').trim()}; });
+    if(!rows.length){ toast('اختار كلمة واحدة على الأقل'); return; }
+    var nmEl=document.getElementById('pgName');
+    var pg=savePageAs(nmEl?nmEl.value:'', rows);
+    var el0=document.getElementById('ocr'); if(el0) el0.classList.remove('on');
+    toast('اتحفظت «'+pg.name+'» · '+pg.words.length+' كلمة');
+    go('pages');
   };
   var svb=document.getElementById('ocrSave');
   if(svb) svb.onclick=function(){
@@ -2196,13 +2555,14 @@ function renderPlan(){
 /* ---------- الكلمات ---------- */
 var wSearch='';
 function renderWords(){
-  var list=DB.words.slice().sort(function(a,b){
+  var list=DB.words.filter(function(w){ return !w.pg; }).sort(function(a,b){
     if(a.seen===0&&b.seen!==0) return -1; if(b.seen===0&&a.seen!==0) return 1;
     return a.en.localeCompare(b.en);
   });
   if(wSearch){ var q=wSearch.toLowerCase();
     list=list.filter(function(w){ return w.en.toLowerCase().indexOf(q)>-1 || w.ar.indexOf(wSearch)>-1; }); }
-  var h='<h1>كلماتك <span class="muted small">('+DB.words.length+')</span></h1>';
+  var nAll=DB.words.filter(function(w){ return !w.pg; }).length;
+  var h='<h1>كلماتك <span class="muted small">('+nAll+')</span></h1>';
   h+='<div class="card" style="padding:12px"><input type="text" id="wq" placeholder="دوّر على كلمة..." value="'+esc(wSearch)+'"></div>';
   h+='<div class="card" style="padding:6px 16px">';
   if(!list.length) h+='<p class="muted" style="padding:12px 0">مفيش نتايج.</p>';
@@ -2468,7 +2828,7 @@ function runPdf(file){
               var txt=(tc.items||[]).map(function(it){ return it.str||''; }).join(' ');
               var letters=(txt.match(/[A-Za-z]/g)||[]).length;
               if(letters>=40){ raw.push(txt); modes.push('نص'); return null; }
-              var vp=page.getViewport({scale:2});
+              var vp=page.getViewport({scale:2.5});
               var cv=document.createElement('canvas');
               cv.width=Math.round(vp.width); cv.height=Math.round(vp.height);
               var cx=cv.getContext('2d');
@@ -2478,10 +2838,17 @@ function runPdf(file){
                 setP((pg-a+0.5)/(b-a+1),'صفحة '+pg+' من '+b+' — بجهّز قارئ الصور…');
                 return loadTesseract();          /* صفحات الصور محتاجة قارئ الصور */
               }).then(function(){
-                prepGray(cv);
+                prepSoft(cv);
                 setP((pg-a+0.6)/(b-a+1),'صفحة '+pg+' من '+b+' — بقراها…');
-                return runPass(cv, null, 'eng', '6', (pg-a+0.6)/(b-a+1), (pg-a+1)/(b-a+1)).then(function(r){
-                  raw.push((r&&r.data&&r.data.text)||''); modes.push('صورة');
+                return runPass(cv, null, 'eng+ara', '3', (pg-a+0.6)/(b-a+1), (pg-a+1)/(b-a+1)).then(function(r){
+                  if(ocrCountRows(r,'eng+ara')>=4){
+                    raw.push((r&&r.data&&r.data.text)||''); modes.push('صورة'); return;
+                  }
+                  /* الصفحة لسه فاضية؟ جرّب نسخة أبيض وأسود */
+                  prepGray(cv);
+                  return runPass(cv, null, 'eng+ara', '3', (pg-a+0.6)/(b-a+1), (pg-a+1)/(b-a+1)).then(function(r2){
+                    raw.push((r2&&r2.data&&r2.data.text)||((r&&r.data&&r.data.text)||'')); modes.push('صورة');
+                  });
                 });
               });
             });
@@ -2492,17 +2859,16 @@ function runPdf(file){
     return chain.then(function(){ return {n:n,a:a,b:b}; });
   }).then(function(info){
     var text=raw.join('\n');
-    var o=ocrWords(text,'eng');
-    if(!o.main.length && !o.unsure.length){
-      pdfStatus('<p class="muted">مفيش كلمات إنجليزي واضحة في الصفحات اللي اتقرت.</p>');
+    var o=ocrWords(text,'eng+ara');
+    if(!o.main.length){
+      pdfStatus('<p class="muted">مفيش كلمات واضحة في الصفحات اللي اتقرت.</p>');
       PDF.busy=false; return;
     }
-    OCR.rows=o.main.map(function(w){ return {en:w,ar:'',on:true}; })
-      .concat(o.unsure.map(function(u){ return {en:u.en,ar:'',on:false,tag:u.tag}; }));
+    OCR.rows=o.main.map(function(w){ return {en:w,ar:'',on:true}; });
     var nTxt=modes.filter(function(m){ return m==='نص'; }).length;
     var nImg=modes.filter(function(m){ return m==='صورة'; }).length;
     try{ openOCR(); }catch(e){}
-    renderOCRList('',text,'PDF · صفحات '+info.a+'-'+info.b+' من '+info.n+' · نص مدمج '+nTxt+' · صفحات مصوّرة '+nImg,o.main.length);
+    renderOCRList('',text,'PDF · صفحات '+info.a+'-'+info.b+' من '+info.n+' · نص مدمج '+nTxt+' · صفحات مصوّرة '+nImg+' · psm 3',OCR.rows.length);
     PDF.busy=false;
   }).catch(function(err){
     pdfStatus('<div class="card"><b style="color:var(--red)">مش قادر أقرا الـPDF</b>'+
